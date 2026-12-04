@@ -6,7 +6,25 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatCard';
 import { adminApi, type AdminRentalCarRow } from '@/shared/api/admin.api';
 import { formatCurrency } from '@/shared/lib/cn';
-import { resolveMediaUrl } from '@/shared/lib/media';
+import { isEphemeralUploadUrl, MEDIA_FALLBACK_SVG, resolveMediaUrl } from '@/shared/lib/media';
+
+function AdminPhotoThumb({ url, className = 'h-20 w-28 rounded-xl object-cover' }: { url: string; className?: string }) {
+  const [src, setSrc] = useState(resolveMediaUrl(url) || MEDIA_FALLBACK_SVG);
+  useEffect(() => {
+    setSrc(resolveMediaUrl(url) || MEDIA_FALLBACK_SVG);
+  }, [url]);
+  return (
+    <img
+      src={src}
+      alt=""
+      className={className}
+      onError={() => {
+        console.warn('[admin-rental-photo] failed to load', url);
+        setSrc(MEDIA_FALLBACK_SVG);
+      }}
+    />
+  );
+}
 
 const POLL_MS = 5000;
 const col = createColumnHelper<AdminRentalCarRow>();
@@ -204,9 +222,8 @@ export function CarRentalsPage() {
         cell: ({ row }) => (
           <div className="flex items-center gap-3">
             {row.original.photos[0]?.url ? (
-              <img
-                src={resolveMediaUrl(row.original.photos[0].url)}
-                alt=""
+              <AdminPhotoThumb
+                url={row.original.photos[0].url}
                 className="h-12 w-16 rounded-lg object-cover"
               />
             ) : (
@@ -378,16 +395,30 @@ export function CarRentalsPage() {
           </label>
           <div className="md:col-span-2">
             <span className="mb-1 block text-sm text-admin-muted">Photos (JPEG, PNG, WebP · max 8 · 2MB each)</span>
+            {existingPhotos.some((photo) => isEphemeralUploadUrl(photo.url)) ? (
+              <p className="mb-2 text-xs font-medium text-rose-600">
+                Some saved photos use temporary server storage and may no longer load after a
+                redeploy. Remove the broken thumbnails and upload the images again (Cloudinary
+                must be configured on the backend).
+              </p>
+            ) : null}
             <div className="mb-3 flex flex-wrap gap-2">
-              {existingPhotos.map((photo) => (
+              {existingPhotos.map((photo, index) => (
                 <button
-                  key={photo.url}
+                  key={`${index}-${photo.url}`}
                   type="button"
                   className="relative"
-                  onClick={() => setExistingPhotos((current) => current.filter((item) => item.url !== photo.url))}
+                  onClick={() =>
+                    setExistingPhotos((current) => current.filter((_, i) => i !== index))
+                  }
                   title="Remove photo"
                 >
-                  <img src={resolveMediaUrl(photo.url)} alt="" className="h-20 w-28 rounded-xl object-cover" />
+                  <AdminPhotoThumb url={photo.url} />
+                  {isEphemeralUploadUrl(photo.url) ? (
+                    <span className="absolute inset-x-0 bottom-0 bg-rose-600/90 px-1 py-0.5 text-[9px] font-semibold uppercase text-white">
+                      Re-upload
+                    </span>
+                  ) : null}
                 </button>
               ))}
               {newFiles.map((file) => (
